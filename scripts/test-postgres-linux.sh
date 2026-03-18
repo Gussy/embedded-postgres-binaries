@@ -3,14 +3,16 @@ set -ex
 
 DOCKER_OPTS=
 POSTGIS_VERSION=
+TIMESCALEDB_VERSION=
 
-while getopts "j:z:i:v:g:o:" opt; do
+while getopts "j:z:i:v:g:t:o:" opt; do
     case $opt in
     j) JAR_FILE=$OPTARG ;;
     z) ZIP_FILE=$OPTARG ;;
     i) IMG_NAME=$OPTARG ;;
     v) PG_VERSION=$OPTARG ;;
     g) POSTGIS_VERSION=$OPTARG ;;
+    t) TIMESCALEDB_VERSION=$OPTARG ;;
     o) DOCKER_OPTS=$OPTARG ;;
     \?) exit 1 ;;
     esac
@@ -36,6 +38,7 @@ docker run -i --rm -v ${LIB_DIR}:/usr/local/pg-lib:ro \
 -e ZIP_FILE=$ZIP_FILE \
 -e PG_VERSION=$PG_VERSION \
 -e POSTGIS_VERSION=$POSTGIS_VERSION \
+-e TIMESCALEDB_VERSION=$TIMESCALEDB_VERSION \
 $DOCKER_OPTS $IMG_NAME /bin/bash -ex -c 'echo "Starting testing postgres binaries" \
     && apt-get update && apt-get install -y --no-install-recommends \
         postgresql-client \
@@ -53,6 +56,7 @@ $DOCKER_OPTS $IMG_NAME /bin/bash -ex -c 'echo "Starting testing postgres binarie
     && chown test:test /usr/local/pg-test/data \
     \
     && su test -c '\''/usr/local/pg-test/bin/initdb -A trust -U postgres -D /usr/local/pg-test/data -E UTF-8'\'' \
+    && if [ -n "$TIMESCALEDB_VERSION" ]; then echo "shared_preload_libraries = '\''timescaledb'\''" >> /usr/local/pg-test/data/postgresql.conf; fi \
     && su test -c '\''/usr/local/pg-test/bin/pg_ctl -w -D /usr/local/pg-test/data -o "-p 65432 -F -c timezone=UTC -c synchronous_commit=off -c max_connections=300" start'\'' \
     \
     && test $(psql -qAtX -h localhost -p 65432 -U postgres -d postgres -c "SHOW SERVER_VERSION") = $PG_VERSION \
@@ -61,4 +65,6 @@ $DOCKER_OPTS $IMG_NAME /bin/bash -ex -c 'echo "Starting testing postgres binarie
     \
     && if echo "$PG_VERSION" | grep -qvE '\''^(10|9)\.'\'' ; then test $(psql -qAtX -h localhost -p 65432 -U postgres -d postgres -c '\''SET jit_above_cost = 10; SELECT SUM(relpages) FROM pg_class;'\'') -gt 0 ; fi \
     \
-    && if [ -n "$POSTGIS_VERSION" ]; then test $(psql -qAtX -h localhost -p 65432 -U postgres -d postgres -c "CREATE EXTENSION postgis; SELECT PostGIS_Lib_Version();") = $POSTGIS_VERSION ; fi'
+    && if [ -n "$POSTGIS_VERSION" ]; then test $(psql -qAtX -h localhost -p 65432 -U postgres -d postgres -c "CREATE EXTENSION postgis; SELECT PostGIS_Lib_Version();") = $POSTGIS_VERSION ; fi \
+    \
+    && if [ -n "$TIMESCALEDB_VERSION" ]; then test $(psql -qAtX -h localhost -p 65432 -U postgres -d postgres -c "SET client_min_messages TO error; CREATE EXTENSION timescaledb; SELECT extversion FROM pg_extension WHERE extname = '\''timescaledb'\'';") = $TIMESCALEDB_VERSION ; fi'

@@ -3,13 +3,15 @@ set -ex
 
 DOCKER_OPTS=
 POSTGIS_VERSION=
+TIMESCALEDB_VERSION=
 LITE_OPT=false
 
-while getopts "v:i:g:o:l" opt; do
+while getopts "v:i:g:t:o:l" opt; do
     case $opt in
     v) PG_VERSION=$OPTARG ;;
     i) IMG_NAME=$OPTARG ;;
     g) POSTGIS_VERSION=$OPTARG ;;
+    t) TIMESCALEDB_VERSION=$OPTARG ;;
     o) DOCKER_OPTS=$OPTARG ;;
     l) LITE_OPT=true ;;
     \?) exit 1 ;;
@@ -35,6 +37,7 @@ mkdir -p $TRG_DIR
 docker run -i --rm -v ${TRG_DIR}:/usr/local/pg-dist \
 -e PG_VERSION=$PG_VERSION \
 -e POSTGIS_VERSION=$POSTGIS_VERSION \
+-e TIMESCALEDB_VERSION=$TIMESCALEDB_VERSION \
 -e E2FS_ENABLED=$E2FS_ENABLED \
 -e ICU_ENABLED=$ICU_ENABLED \
 -e PROJ_VERSION=6.0.0 \
@@ -147,6 +150,22 @@ $DOCKER_OPTS $IMG_NAME /bin/sh -ex -c 'echo "Starting building postgres binaries
             --with-gdalconfig=/usr/local/pg-build/bin/gdal-config \
         && make -j$(nproc) \
         && make install \
+    ; fi \
+    \
+    && if [ -n "$TIMESCALEDB_VERSION" ]; then \
+      apk add --no-cache cmake \
+      && mkdir -p /usr/src/timescaledb \
+        && wget -qO timescaledb.tar.gz "https://github.com/timescale/timescaledb/archive/refs/tags/$TIMESCALEDB_VERSION.tar.gz" \
+        && tar -xf timescaledb.tar.gz -C /usr/src/timescaledb --strip-components 1 \
+        && cd /usr/src/timescaledb \
+        && export PATH="/usr/local/pg-build/bin:$PATH" \
+        && cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DREGRESS_CHECKS=OFF \
+            -DAPACHE_ONLY=1 \
+            -DSEND_TELEMETRY_DEFAULT=OFF \
+        && cmake --build build --parallel $(nproc) \
+        && cmake --install build \
     ; fi \
     \
     && cd /usr/local/pg-build \

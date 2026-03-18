@@ -1,0 +1,178 @@
+name: TimescaleDB Build
+on:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Release version (e.g., 16.13.0)'
+        required: true
+      pg_version:
+        description: 'PostgreSQL version (e.g., 16.13)'
+        required: true
+      timescaledb_version:
+        description: 'TimescaleDB version (e.g., 2.17.2)'
+        required: true
+jobs:
+  linux-debian:
+    name: Linux (Debian) - ${{ matrix.arch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64v8]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+      - name: Set up JDK
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'zulu'
+          java-version: 15
+      - name: Register QEMU
+        if: matrix.arch != 'amd64'
+        run: docker run --rm --privileged multiarch/qemu-user-static:register --reset
+      - name: Build bundle
+        run: |
+          ./gradlew :custom-debian-platform:buildCustomDebianBundle \
+            -Pversion=${{ inputs.release_version }} \
+            -PpgVersion=${{ inputs.pg_version }} \
+            -PtimescaledbVersion=${{ inputs.timescaledb_version }} \
+            -ParchName=${{ matrix.arch }}
+        timeout-minutes: 60
+      - name: Test bundle
+        run: |
+          ./gradlew :custom-debian-platform:testCustomDebianJar \
+            -Pversion=${{ inputs.release_version }} \
+            -PpgVersion=${{ inputs.pg_version }} \
+            -PtimescaledbVersion=${{ inputs.timescaledb_version }} \
+            -ParchName=${{ matrix.arch }}
+        timeout-minutes: 10
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: timescaledb-debian-${{ matrix.arch }}
+          path: custom-debian-platform/build/libs/*.jar
+  linux-alpine:
+    name: Linux (Alpine) - ${{ matrix.arch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64v8]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+      - name: Set up JDK
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'zulu'
+          java-version: 15
+      - name: Register QEMU
+        if: matrix.arch != 'amd64'
+        run: docker run --rm --privileged multiarch/qemu-user-static:register --reset
+      - name: Build bundle
+        run: |
+          ./gradlew :custom-alpine-platform:buildCustomAlpineBundle \
+            -Pversion=${{ inputs.release_version }} \
+            -PpgVersion=${{ inputs.pg_version }} \
+            -PtimescaledbVersion=${{ inputs.timescaledb_version }} \
+            -ParchName=${{ matrix.arch }} \
+            -PdistName=alpine
+        timeout-minutes: 60
+      - name: Test bundle
+        run: |
+          ./gradlew :custom-alpine-platform:testCustomAlpineJar \
+            -Pversion=${{ inputs.release_version }} \
+            -PpgVersion=${{ inputs.pg_version }} \
+            -PtimescaledbVersion=${{ inputs.timescaledb_version }} \
+            -ParchName=${{ matrix.arch }} \
+            -PdistName=alpine
+        timeout-minutes: 10
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: timescaledb-alpine-${{ matrix.arch }}
+          path: custom-alpine-platform/build/libs/*.jar
+  macos:
+    name: macOS - ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            os: macos-13
+          - arch: arm64v8
+            os: macos-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+      - name: Set up JDK
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'zulu'
+          java-version: 15
+      - name: Install dependencies
+        run: |
+          brew update
+          brew install cmake postgresql
+          echo "$(brew --prefix postgresql)/bin" >> $GITHUB_PATH
+      - name: Build bundle
+        run: |
+          ./gradlew :custom-darwin-platform:buildCustomDarwinBundle \
+            -Pversion=${{ inputs.release_version }} \
+            -PpgVersion=${{ inputs.pg_version }} \
+            -PtimescaledbVersion=${{ inputs.timescaledb_version }} \
+            -ParchName=${{ matrix.arch }}
+        timeout-minutes: 30
+      - name: Test bundle
+        run: |
+          ./gradlew :custom-darwin-platform:testCustomDarwinJar \
+            -Pversion=${{ inputs.release_version }} \
+            -PpgVersion=${{ inputs.pg_version }} \
+            -PtimescaledbVersion=${{ inputs.timescaledb_version }} \
+            -ParchName=${{ matrix.arch }}
+        timeout-minutes: 10
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: timescaledb-darwin-${{ matrix.arch }}
+          path: custom-darwin-platform/build/libs/*.jar
+  windows:
+    name: Windows - amd64
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+      - name: Set up JDK
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'zulu'
+          java-version: 15
+      - name: Install dependencies
+        run: choco install wget cmake --installargs 'ADD_CMAKE_TO_PATH=System'
+      - name: Update system paths
+        run: echo $PGBIN >> $GITHUB_PATH
+        shell: bash
+      - name: Build bundle
+        shell: bash
+        run: |
+          ./gradlew :custom-windows-platform:buildCustomWindowsBundle \
+            -Pversion=${{ inputs.release_version }} \
+            -PpgVersion=${{ inputs.pg_version }} \
+            -PtimescaledbVersion=${{ inputs.timescaledb_version }} \
+            -ParchName=amd64
+        timeout-minutes: 30
+      - name: Test bundle
+        shell: bash
+        run: |
+          ./gradlew :custom-windows-platform:testCustomWindowsJar \
+            -Pversion=${{ inputs.release_version }} \
+            -PpgVersion=${{ inputs.pg_version }} \
+            -PtimescaledbVersion=${{ inputs.timescaledb_version }} \
+            -ParchName=amd64
+        timeout-minutes: 10
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: timescaledb-windows-amd64
+          path: custom-windows-platform/build/libs/*.jar

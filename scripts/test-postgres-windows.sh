@@ -1,11 +1,14 @@
 #!/bin/bash
 set -ex
 
-while getopts "j:z:v:" opt; do
+TIMESCALEDB_VERSION=
+
+while getopts "j:z:v:t:" opt; do
     case $opt in
     j) JAR_FILE=$OPTARG ;;
     z) ZIP_FILE=$OPTARG ;;
     v) PG_VERSION=$OPTARG ;;
+    t) TIMESCALEDB_VERSION=$OPTARG ;;
     \?) exit 1 ;;
     esac
 done
@@ -30,6 +33,9 @@ mkdir -p $TRG_DIR/pg-test/data
 tar -xJf $TRG_DIR/pg-dist/$ZIP_FILE -C $TRG_DIR/pg-test
 
 $TRG_DIR/pg-test/bin/initdb -A trust -U postgres -D $TRG_DIR/pg-test/data -E UTF-8
+if [ -n "$TIMESCALEDB_VERSION" ]; then
+  echo "shared_preload_libraries = 'timescaledb'" >> $TRG_DIR/pg-test/data/postgresql.conf
+fi
 $TRG_DIR/pg-test/bin/pg_ctl -w -D $TRG_DIR/pg-test/data -o '-p 65432 -F -c timezone=UTC -c synchronous_commit=off -c max_connections=300' start
 
 # Shutdown DB server and do cleanup on exit
@@ -49,4 +55,9 @@ echo $(psql -qAtX -h localhost -p 65432 -U postgres -d postgres -c 'CREATE EXTEN
 if echo "$PG_VERSION" | grep -qvE '^(10|9)\.' ; then
   count=$(psql -qAtX -h localhost -p 65432 -U postgres -d postgres -c 'SET jit_above_cost = 10; SELECT SUM(relpages) FROM pg_class;')
   test $count -gt 0
+fi
+
+if [ -n "$TIMESCALEDB_VERSION" ]; then
+  tsdb_ver=$(psql -qAtX -h localhost -p 65432 -U postgres -d postgres -c "SET client_min_messages TO error; CREATE EXTENSION timescaledb; SELECT extversion FROM pg_extension WHERE extname = 'timescaledb';")
+  test "$tsdb_ver" = "$TIMESCALEDB_VERSION"
 fi

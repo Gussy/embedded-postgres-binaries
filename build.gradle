@@ -11,6 +11,7 @@ ext {
     pgVersionParam = project.findProperty('pgVersion') ?: ("${project.version}" - '-SNAPSHOT')
     pgBinVersionParam = project.findProperty('pgBinVersion') ?: "${pgVersionParam}-1"
     postgisVersionParam = project.findProperty('postgisVersion') ?: ''
+    timescaledbVersionParam = project.findProperty('timescaledbVersion') ?: ''
     archNameParam = project.findProperty('archName') ?: ''
     distNameParam = project.findProperty('distName') ?: ''
     dockerImageParam = project.findProperty('dockerImage') ?: ''
@@ -27,6 +28,7 @@ allprojects {
 
     group 'io.zonky.test.postgres'
     version += postgisVersionParam ? "-postgis-$postgisVersionParam" : ''
+    version += timescaledbVersionParam ? "-timescaledb-$timescaledbVersionParam" : ''
     archivesBaseName = 'embedded-postgres-binaries'
     sourceCompatibility = 1.6
 
@@ -117,7 +119,7 @@ def alpineVariants = [
 ]
 
 project(':repacked-platforms') {
-    if (!distNameParam && !archNameParam && !dockerImageParam && !postgisVersionParam) {
+    if (!distNameParam && !archNameParam && !dockerImageParam && !postgisVersionParam && !timescaledbVersionParam) {
         repackedPlatforms.each { platform ->
             task "build${platform.arch.capitalize()}${platform.name.capitalize()}Bundle"(group: "build (${platform.arch})", type: Exec, dependsOn: validateInputs) {
                 inputs.property('pgBinVersionParam', pgBinVersionParam)
@@ -180,7 +182,7 @@ project(':repacked-platforms') {
 }
 
 project(':debian-platforms') {
-    if (!distNameParam && !archNameParam && !dockerImageParam && !postgisVersionParam) {
+    if (!distNameParam && !archNameParam && !dockerImageParam && !postgisVersionParam && !timescaledbVersionParam) {
         debianPlatforms.each { platform ->
             task "build${platform.arch.capitalize()}DebianBundle"(group: "build (${platform.arch})", type: LazyExec, dependsOn: [validateInputs, prepareQemuExecutables]) {
                 def qemuBindings = { resolveQemuBindings() }
@@ -234,7 +236,7 @@ project(':debian-platforms') {
 
 alpineVariants.each { variant ->
     project(":alpine${variant.name ? '-' + variant.name : ''}-platforms") {
-        if (!distNameParam && !archNameParam && !dockerImageParam && !postgisVersionParam && variant.enabled) {
+        if (!distNameParam && !archNameParam && !dockerImageParam && !postgisVersionParam && !timescaledbVersionParam && variant.enabled) {
             alpinePlatforms.each { platform ->
 
                 task "build${platform.arch.capitalize()}Alpine${variant.name.capitalize()}Bundle"(group: "build (${platform.arch})", type: LazyExec, dependsOn: [validateInputs, prepareQemuExecutables]) {
@@ -289,7 +291,7 @@ alpineVariants.each { variant ->
 }
 
 project(':custom-debian-platform') {
-    if (!distNameParam && (archNameParam || dockerImageParam || postgisVersionParam)) {
+    if (!distNameParam && (archNameParam || dockerImageParam || postgisVersionParam || timescaledbVersionParam)) {
         def archName = archNameParam ?: 'amd64'
 
         task buildCustomDebianBundle(group: 'build (custom)', type: LazyExec, dependsOn: [validateInputs, prepareQemuExecutables]) {
@@ -303,9 +305,10 @@ project(':custom-debian-platform') {
                 println "qemuBindings:  ${qemuBindings()}"
                 println ''
 
-                if (postgisVersionParam) {
+                if (postgisVersionParam || timescaledbVersionParam) {
                     println '===== Extensions ====='
-                    println "postgisVersion: $postgisVersionParam"
+                    if (postgisVersionParam) println "postgisVersion: $postgisVersionParam"
+                    if (timescaledbVersionParam) println "timescaledbVersion: $timescaledbVersionParam"
                     println '======================'
                     println ''
                 }
@@ -315,12 +318,13 @@ project(':custom-debian-platform') {
             inputs.property('archName', archName)
             inputs.property('dockerImage', dockerImage)
             inputs.property('postgisVersion', postgisVersionParam)
+            inputs.property('timescaledbVersion', timescaledbVersionParam)
 
             inputs.file("$rootDir/scripts/build-postgres-debian.sh")
             outputs.dir("$temporaryDir/bundle")
 
             workingDir temporaryDir
-            commandLine 'sh', "$rootDir/scripts/build-postgres-debian.sh", '-v', "$pgVersionParam", '-i', dockerImage, '-g', postgisVersionParam, '-o', qemuBindings
+            commandLine 'sh', "$rootDir/scripts/build-postgres-debian.sh", '-v', "$pgVersionParam", '-i', dockerImage, '-g', postgisVersionParam, '-t', timescaledbVersionParam, '-o', qemuBindings
         }
 
         task customDebianJar(group: 'build (custom)', type: Jar) {
@@ -338,6 +342,7 @@ project(':custom-debian-platform') {
             inputs.property('archName', archName)
             inputs.property('dockerImage', dockerImage)
             inputs.property('postgisVersion', postgisVersionParam)
+            inputs.property('timescaledbVersion', timescaledbVersionParam)
 
             inputs.file("$rootDir/scripts/test-postgres-linux.sh")
 
@@ -345,7 +350,7 @@ project(':custom-debian-platform') {
             commandLine 'sh', "$rootDir/scripts/test-postgres-linux.sh",
                     '-j', "embedded-postgres-binaries-linux-${archName}-${version}.jar",
                     '-z', "postgres-linux-${normalizeArchName(archName)}.txz",
-                    '-i', dockerImage, '-v', "$pgVersionParam", '-g', postgisVersionParam, '-o', qemuBindings
+                    '-i', dockerImage, '-v', "$pgVersionParam", '-g', postgisVersionParam, '-t', timescaledbVersionParam, '-o', qemuBindings
         }
 
         artifacts.add('bundles', tasks.getByName('customDebianJar'))
@@ -368,9 +373,10 @@ alpineVariants.each { variant ->
                     println "qemuBindings:  ${qemuBindings()}"
                     println ''
 
-                    if (postgisVersionParam) {
+                    if (postgisVersionParam || timescaledbVersionParam) {
                         println '===== Extensions ====='
-                        println "postgisVersion: $postgisVersionParam"
+                        if (postgisVersionParam) println "postgisVersion: $postgisVersionParam"
+                        if (timescaledbVersionParam) println "timescaledbVersion: $timescaledbVersionParam"
                         println '======================'
                         println ''
                     }
@@ -380,12 +386,13 @@ alpineVariants.each { variant ->
                 inputs.property('archName', archName)
                 inputs.property('dockerImage', dockerImage)
                 inputs.property('postgisVersion', postgisVersionParam)
+                inputs.property('timescaledbVersion', timescaledbVersionParam)
 
                 inputs.file("$rootDir/scripts/build-postgres-alpine.sh")
                 outputs.dir("$temporaryDir/bundle")
 
                 workingDir temporaryDir
-                commandLine 'sh', "$rootDir/scripts/build-postgres-alpine.sh", '-v', "$pgVersionParam", '-i', dockerImage, '-g', postgisVersionParam, '-o', qemuBindings, "${variant.opt}"
+                commandLine 'sh', "$rootDir/scripts/build-postgres-alpine.sh", '-v', "$pgVersionParam", '-i', dockerImage, '-g', postgisVersionParam, '-t', timescaledbVersionParam, '-o', qemuBindings, "${variant.opt}"
             }
 
             task "customAlpine${variant.name.capitalize()}Jar"(group: 'build (custom)', type: Jar) {
@@ -404,6 +411,7 @@ alpineVariants.each { variant ->
                 inputs.property('archName', archName)
                 inputs.property('dockerImage', dockerImage)
                 inputs.property('postgisVersion', postgisVersionParam)
+                inputs.property('timescaledbVersion', timescaledbVersionParam)
 
                 inputs.file("$rootDir/scripts/test-postgres-alpine.sh")
 
@@ -411,11 +419,123 @@ alpineVariants.each { variant ->
                 commandLine 'sh', "$rootDir/scripts/test-postgres-alpine.sh",
                         '-j', "embedded-postgres-binaries-linux-${archName}-alpine${variant.name ? '-' + variant.name : ''}-${version}.jar",
                         '-z', "postgres-linux-${normalizeArchName(archName)}-alpine_linux.txz",
-                        '-i', dockerImage, '-v', "$pgVersionParam", '-g', postgisVersionParam, '-o', qemuBindings
+                        '-i', dockerImage, '-v', "$pgVersionParam", '-g', postgisVersionParam, '-t', timescaledbVersionParam, '-o', qemuBindings
             }
 
             artifacts.add('bundles', tasks.getByName("customAlpine${variant.name.capitalize()}Jar"))
         }
+    }
+}
+
+project(':custom-darwin-platform') {
+    if (timescaledbVersionParam) {
+        def archName = archNameParam ?: 'amd64'
+
+        task buildCustomDarwinBundle(group: 'build (custom)', type: Exec, dependsOn: validateInputs) {
+            doFirst {
+                println "archName:      $archName"
+                println "platform:      darwin"
+                println ''
+                println '===== Extensions ====='
+                println "timescaledbVersion: $timescaledbVersionParam"
+                println '======================'
+                println ''
+            }
+
+            inputs.property('pgBinVersion', pgBinVersionParam)
+            inputs.property('archName', archName)
+            inputs.property('timescaledbVersion', timescaledbVersionParam)
+
+            inputs.file("$rootDir/scripts/build-timescaledb-darwin.sh")
+            outputs.dir("$temporaryDir/bundle")
+
+            workingDir temporaryDir
+            commandLine 'sh', "$rootDir/scripts/build-timescaledb-darwin.sh", '-v', "$pgBinVersionParam", '-t', timescaledbVersionParam, '-a', archName
+        }
+
+        task customDarwinJar(group: 'build (custom)', type: Jar) {
+            from buildCustomDarwinBundle
+            include "postgres-darwin-${normalizeArchName(archName)}.txz"
+            appendix = "darwin-${archName}"
+        }
+
+        task testCustomDarwinJar(group: 'build (custom)', type: Exec, dependsOn: [validateInputs, customDarwinJar]) {
+            onlyIf {
+                def system = OperatingSystem.current()
+                return gradle.startParameter.taskNames.any { taskName -> taskName.endsWith(name) } ||
+                        (system.isMacOsX() && archName == system.getArch())
+            }
+
+            inputs.property('pgVersion', pgVersionParam)
+            inputs.property('archName', archName)
+            inputs.property('timescaledbVersion', timescaledbVersionParam)
+
+            inputs.file("$rootDir/scripts/test-postgres-darwin.sh")
+
+            workingDir customDarwinJar.destinationDirectory
+            commandLine 'sh', "$rootDir/scripts/test-postgres-darwin.sh",
+                    '-j', "embedded-postgres-binaries-darwin-${archName}-${version}.jar",
+                    '-z', "postgres-darwin-${normalizeArchName(archName)}.txz",
+                    '-v', "$pgVersionParam", '-t', timescaledbVersionParam
+        }
+
+        artifacts.add('bundles', tasks.getByName('customDarwinJar'))
+    }
+}
+
+project(':custom-windows-platform') {
+    if (timescaledbVersionParam) {
+        def archName = archNameParam ?: 'amd64'
+
+        task buildCustomWindowsBundle(group: 'build (custom)', type: Exec, dependsOn: validateInputs) {
+            doFirst {
+                println "archName:      $archName"
+                println "platform:      windows"
+                println ''
+                println '===== Extensions ====='
+                println "timescaledbVersion: $timescaledbVersionParam"
+                println '======================'
+                println ''
+            }
+
+            inputs.property('pgBinVersion', pgBinVersionParam)
+            inputs.property('archName', archName)
+            inputs.property('timescaledbVersion', timescaledbVersionParam)
+
+            inputs.file("$rootDir/scripts/build-timescaledb-windows.sh")
+            outputs.dir("$temporaryDir/bundle")
+
+            workingDir temporaryDir
+            commandLine 'sh', "$rootDir/scripts/build-timescaledb-windows.sh", '-v', "$pgBinVersionParam", '-t', timescaledbVersionParam, '-a', archName
+        }
+
+        task customWindowsJar(group: 'build (custom)', type: Jar) {
+            from buildCustomWindowsBundle
+            include "postgres-windows-${normalizeArchName(archName)}.txz"
+            appendix = "windows-${archName}"
+        }
+
+        task testCustomWindowsJar(group: 'build (custom)', type: Exec, dependsOn: [validateInputs, customWindowsJar]) {
+            onlyIf {
+                def system = OperatingSystem.current()
+                return gradle.startParameter.taskNames.any { taskName -> taskName.endsWith(name) } ||
+                        system.isWindows()
+            }
+
+            inputs.property('pgVersion', pgVersionParam)
+            inputs.property('archName', archName)
+            inputs.property('timescaledbVersion', timescaledbVersionParam)
+
+            inputs.file("$rootDir/scripts/test-postgres-windows.sh")
+
+            workingDir customWindowsJar.destinationDirectory
+            commandLine 'sh', "$rootDir/scripts/test-postgres-windows.sh",
+                    '-j', "embedded-postgres-binaries-windows-${archName}-${version}.jar",
+                    '-z', "postgres-windows-${normalizeArchName(archName)}.txz",
+                    '-v', "$pgVersionParam", '-t', timescaledbVersionParam
+        }
+
+        artifacts.add('bundles', tasks.getByName('customWindowsJar'))
     }
 }
 
